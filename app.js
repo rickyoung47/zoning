@@ -326,8 +326,8 @@
     for (const point of chartPoints) {
       const highEntropy = point.entropy >= medianEntropy;
       const highScore = point.balancedFacilityScore >= medianScore;
-      const isPost2000 = options.matchedOnly && options.highlightPost2000 && point.constructionYear >= 2000;
-      const fill = isPost2000 ? '#e53935' : (highScore ? (highEntropy ? '#168f83' : '#3779c4') : (highEntropy ? '#df8a45' : '#9064bd'));
+      const isHighlightedYear = options.matchedOnly && Number.isFinite(options.highlightAfterYear) && point.constructionYear >= options.highlightAfterYear;
+      const fill = isHighlightedYear ? '#e53935' : (highScore ? (highEntropy ? '#168f83' : '#3779c4') : (highEntropy ? '#df8a45' : '#9064bd'));
       const dot = add('circle', {
         cx: x(point.entropy), cy: y(point.balancedFacilityScore), r: 3.1, fill,
         class: 'quadrant-point', tabindex: 0, role: 'button',
@@ -874,13 +874,21 @@
     renderRadiusFacilityRankings();
     renderRadiusQuadrant();
     const post2000Toggle = document.getElementById('post-2000-toggle');
+    const post2010Toggle = document.getElementById('post-2010-toggle');
     const renderMatchedQuadrant = () => renderRadiusQuadrant(
       'radius-quadrant-copy-chart',
       'radius-quadrant-copy-median-note',
       'radius-quadrant-copy-missing-note',
-      { matchedOnly: true, highlightPost2000: post2000Toggle.checked }
+      { matchedOnly: true, highlightAfterYear: post2010Toggle.checked ? 2010 : (post2000Toggle.checked ? 2000 : null) }
     );
-    post2000Toggle.addEventListener('change', renderMatchedQuadrant);
+    post2000Toggle.addEventListener('change', () => {
+      if (post2000Toggle.checked) post2010Toggle.checked = false;
+      renderMatchedQuadrant();
+    });
+    post2010Toggle.addEventListener('change', () => {
+      if (post2010Toggle.checked) post2000Toggle.checked = false;
+      renderMatchedQuadrant();
+    });
     renderMatchedQuadrant();
     renderQuadrantBoundaryMap(sigunguBoundaries, industrialBoundaries);
     map.fitBounds(regionLayer.getBounds(), { padding: [18, 18] });
