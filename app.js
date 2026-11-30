@@ -36,6 +36,7 @@
   let entropyData = { records: [], missingEntropyCount: 0 };
   let radiusFacilityData = { byIndustry: {} };
   let radiusFacilityScores = [];
+  let radiusConstructionYears = {};
   let radiusQuadrantPoints = [];
   let radiusQuadrantMedians = null;
   let quadrantMap = null;
@@ -236,21 +237,24 @@
     renderSiteRankRows('radius-rank-balanced', byBalancedScore, 'balancedFacilityScore', 100, 'rank-track-radius-balanced', '점');
   }
 
-  function renderRadiusQuadrant(chartId = 'radius-quadrant-chart', medianNoteId = 'radius-quadrant-median-note', missingNoteId = 'radius-quadrant-missing-note') {
+  function renderRadiusQuadrant(chartId = 'radius-quadrant-chart', medianNoteId = 'radius-quadrant-median-note', missingNoteId = 'radius-quadrant-missing-note', options = {}) {
     const siteById = new Map(industries.map(site => [String(site.id), site]));
     const scoreById = new Map(radiusFacilityScores.map(site => [String(site.id), site.balancedFacilityScore]));
     const points = entropyData.records.map(record => {
       const site = siteById.get(String(record.id));
       const score = scoreById.get(String(record.id));
       if (!site || score === undefined || !Number.isFinite(record.entropy)) return null;
-      return { ...site, entropy: record.entropy, balancedFacilityScore: score };
+      return { ...site, entropy: record.entropy, balancedFacilityScore: score, constructionYear: radiusConstructionYears[String(record.id)] };
     }).filter(Boolean);
+    const chartPoints = options.matchedOnly ? points.filter(point => Number.isFinite(point.constructionYear)) : points;
     const host = document.getElementById(chartId);
     const medianNote = document.getElementById(medianNoteId);
     const missingNote = document.getElementById(missingNoteId);
-    missingNote.textContent = `엔트로피 결측 데이터 ${Number(entropyData.missingEntropyCount || 0).toLocaleString()}개는 그래프에서 제외했습니다.`;
+    missingNote.textContent = options.matchedOnly
+      ? `엑셀 목록과 이름이 일치하는 산업단지 ${chartPoints.length.toLocaleString()}곳 · 엔트로피 결측 데이터 ${Number(entropyData.missingEntropyCount || 0).toLocaleString()}개 제외`
+      : `엔트로피 결측 데이터 ${Number(entropyData.missingEntropyCount || 0).toLocaleString()}개는 그래프에서 제외했습니다.`;
     host.replaceChildren();
-    if (!points.length) {
+    if (!chartPoints.length) {
       host.textContent = '그래프에 표시할 데이터가 없습니다.';
       return;
     }
@@ -259,10 +263,12 @@
       const middle = Math.floor(sorted.length / 2);
       return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
     };
-    const medianEntropy = median(points.map(point => point.entropy));
-    const medianScore = median(points.map(point => point.balancedFacilityScore));
-    radiusQuadrantPoints = points;
-    radiusQuadrantMedians = { entropy: medianEntropy, score: medianScore };
+    const medianEntropy = median(chartPoints.map(point => point.entropy));
+    const medianScore = median(chartPoints.map(point => point.balancedFacilityScore));
+    if (!options.matchedOnly) {
+      radiusQuadrantPoints = chartPoints;
+      radiusQuadrantMedians = { entropy: medianEntropy, score: medianScore };
+    }
     const width = 1000;
     const height = 590;
     const margin = { top: 42, right: 28, bottom: 88, left: 98 };
@@ -274,7 +280,7 @@
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', `산업단지 ${points.length}곳의 엔트로피 지수와 시설 종류 균형 가중점수 4사분면`);
+    svg.setAttribute('aria-label', `산업단지 ${chartPoints.length}곳의 엔트로피 지수와 시설 종류 균형 가중점수 4사분면`);
     const add = (tag, attributes = {}, text = '') => {
       const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
       for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
@@ -310,23 +316,25 @@
     tooltip.className = 'quadrant-tooltip';
     tooltip.hidden = true;
     const showTooltip = (event, point) => {
-      tooltip.textContent = `${point.name} · 엔트로피 ${point.entropy.toFixed(3)} · 가중점수 ${point.balancedFacilityScore.toFixed(1)}`;
+      const yearLabel = options.matchedOnly ? ` · 지정일 ${point.constructionYear}년` : '';
+      tooltip.textContent = `${point.name} · 엔트로피 ${point.entropy.toFixed(3)} · 가중점수 ${point.balancedFacilityScore.toFixed(1)}${yearLabel}`;
       tooltip.hidden = false;
       const bounds = host.getBoundingClientRect();
       tooltip.style.left = `${Math.min(bounds.width - 260, Math.max(8, event.clientX - bounds.left + 12))}px`;
       tooltip.style.top = `${Math.max(4, event.clientY - bounds.top - 36)}px`;
     };
-    for (const point of points) {
+    for (const point of chartPoints) {
       const highEntropy = point.entropy >= medianEntropy;
       const highScore = point.balancedFacilityScore >= medianScore;
-      const fill = highScore ? (highEntropy ? '#168f83' : '#3779c4') : (highEntropy ? '#df8a45' : '#9064bd');
+      const isPost2000 = options.matchedOnly && options.highlightPost2000 && point.constructionYear >= 2000;
+      const fill = isPost2000 ? '#e53935' : (highScore ? (highEntropy ? '#168f83' : '#3779c4') : (highEntropy ? '#df8a45' : '#9064bd'));
       const dot = add('circle', {
         cx: x(point.entropy), cy: y(point.balancedFacilityScore), r: 3.1, fill,
         class: 'quadrant-point', tabindex: 0, role: 'button',
-        'aria-label': `${point.name}, 엔트로피 ${point.entropy.toFixed(3)}, 가중점수 ${point.balancedFacilityScore.toFixed(1)}`
+        'aria-label': `${point.name}, 엔트로피 ${point.entropy.toFixed(3)}, 가중점수 ${point.balancedFacilityScore.toFixed(1)}${options.matchedOnly ? `, 지정일 ${point.constructionYear}년` : ''}`
       });
       const titleNode = document.createElementNS('http://www.w3.org/2000/svg', 'title');
-      titleNode.textContent = `${point.name} · 엔트로피 ${point.entropy.toFixed(3)} · 가중점수 ${point.balancedFacilityScore.toFixed(1)}`;
+      titleNode.textContent = `${point.name} · 엔트로피 ${point.entropy.toFixed(3)} · 가중점수 ${point.balancedFacilityScore.toFixed(1)}${options.matchedOnly ? ` · 지정일 ${point.constructionYear}년` : ''}`;
       dot.append(titleNode);
       dot.addEventListener('pointerenter', event => showTooltip(event, point));
       dot.addEventListener('pointermove', event => showTooltip(event, point));
@@ -787,11 +795,13 @@
     fetch('network_data.json').then(r => { if (!r.ok) throw new Error('OSM 도로망 거리 자료 로드 실패'); return r.json(); }),
     fetch('entropy_data.json').then(r => { if (!r.ok) throw new Error('용도혼합 엔트로피 자료 로드 실패'); return r.json(); }),
     fetch('radius_facility_counts.json').then(r => { if (!r.ok) throw new Error('직선거리 시설 집계 자료 로드 실패'); return r.json(); }),
+    fetch('industry-construction-years.json').then(r => { if (!r.ok) throw new Error('산업단지 조성일 자료 로드 실패'); return r.json(); }),
     fetch('sigungu_boundaries.geojson').then(r => { if (!r.ok) throw new Error('시군구 경계 데이터 로드 실패'); return r.json(); })
-  ]).then(([data, boundaries, industrialBoundaries, hospitalData, emergencyData, network, entropy, radiusFacilities, sigunguBoundaries]) => {
+  ]).then(([data, boundaries, industrialBoundaries, hospitalData, emergencyData, network, entropy, radiusFacilities, constructionYears, sigunguBoundaries]) => {
     networkData = network;
     entropyData = entropy;
     radiusFacilityData = radiusFacilities;
+    radiusConstructionYears = constructionYears.year_by_industry_id || {};
     industrialBoundaryById = new Map(industrialBoundaries.features.map(feature => [String(feature.properties.dan_id), feature]));
     document.getElementById('network-source').textContent = `거리 집계: 산업단지 경계를 100m 간격 다중 시작점으로 네트워크에 연결해 계산합니다. 경계 안 시설은 0m로 포함하며, 경계 없는 산업단지는 기존 좌표점 시작점을 사용합니다. OSM 기준일 ${networkData.retrieved || '미확인'}`;
     document.getElementById('network-source').textContent = `거리 집계 자료: OpenStreetMap 보행 가능 도로망 · 기준일 ${networkData.retrieved || '미확인'} · 위치를 최근접 도로 노드에 연결해 계산`;
@@ -863,7 +873,15 @@
     renderEntropyQuadrant();
     renderRadiusFacilityRankings();
     renderRadiusQuadrant();
-    renderRadiusQuadrant('radius-quadrant-copy-chart', 'radius-quadrant-copy-median-note', 'radius-quadrant-copy-missing-note');
+    const post2000Toggle = document.getElementById('post-2000-toggle');
+    const renderMatchedQuadrant = () => renderRadiusQuadrant(
+      'radius-quadrant-copy-chart',
+      'radius-quadrant-copy-median-note',
+      'radius-quadrant-copy-missing-note',
+      { matchedOnly: true, highlightPost2000: post2000Toggle.checked }
+    );
+    post2000Toggle.addEventListener('change', renderMatchedQuadrant);
+    renderMatchedQuadrant();
     renderQuadrantBoundaryMap(sigunguBoundaries, industrialBoundaries);
     map.fitBounds(regionLayer.getBounds(), { padding: [18, 18] });
     setStatus(`산업단지 ${industries.length.toLocaleString()}곳이 지도에 표시돼 있습니다. 점을 클릭하거나 이름을 검색하세요.`);
