@@ -236,7 +236,7 @@
     renderSiteRankRows('radius-rank-balanced', byBalancedScore, 'balancedFacilityScore', 100, 'rank-track-radius-balanced', '점');
   }
 
-  function renderRadiusQuadrant() {
+  function renderRadiusQuadrant(chartId = 'radius-quadrant-chart', medianNoteId = 'radius-quadrant-median-note', missingNoteId = 'radius-quadrant-missing-note') {
     const siteById = new Map(industries.map(site => [String(site.id), site]));
     const scoreById = new Map(radiusFacilityScores.map(site => [String(site.id), site.balancedFacilityScore]));
     const points = entropyData.records.map(record => {
@@ -245,9 +245,9 @@
       if (!site || score === undefined || !Number.isFinite(record.entropy)) return null;
       return { ...site, entropy: record.entropy, balancedFacilityScore: score };
     }).filter(Boolean);
-    const host = document.getElementById('radius-quadrant-chart');
-    const medianNote = document.getElementById('radius-quadrant-median-note');
-    const missingNote = document.getElementById('radius-quadrant-missing-note');
+    const host = document.getElementById(chartId);
+    const medianNote = document.getElementById(medianNoteId);
+    const missingNote = document.getElementById(missingNoteId);
     missingNote.textContent = `엔트로피 결측 데이터 ${Number(entropyData.missingEntropyCount || 0).toLocaleString()}개는 그래프에서 제외했습니다.`;
     host.replaceChildren();
     if (!points.length) {
@@ -863,6 +863,7 @@
     renderEntropyQuadrant();
     renderRadiusFacilityRankings();
     renderRadiusQuadrant();
+    renderRadiusQuadrant('radius-quadrant-copy-chart', 'radius-quadrant-copy-median-note', 'radius-quadrant-copy-missing-note');
     renderQuadrantBoundaryMap(sigunguBoundaries, industrialBoundaries);
     map.fitBounds(regionLayer.getBounds(), { padding: [18, 18] });
     setStatus(`산업단지 ${industries.length.toLocaleString()}곳이 지도에 표시돼 있습니다. 점을 클릭하거나 이름을 검색하세요.`);
