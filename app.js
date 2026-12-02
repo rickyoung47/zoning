@@ -38,6 +38,7 @@
   let radiusFacilityScores = [];
   let radiusConstructionYears = {};
   let post2014IndustryNames = [];
+  let mixIndexRecords = [];
   let radiusQuadrantPoints = [];
   let radiusQuadrantMedians = null;
   let quadrantMap = null;
@@ -392,6 +393,113 @@
         const val=document.createElementNS(svg.namespaceURI,'text'); val.setAttribute('x',String(160+width)); val.setAttribute('y',String(y+17)); val.setAttribute('class','score-bar-value'); val.textContent=value.toFixed(2); svg.append(val);
       }); card.append(svg); host.append(card);
     }
+  }
+
+  const mixIndexDefinitions = [
+    { key: 'hhi', label: 'HHI' }, { key: 'dis', label: 'DIS' }, { key: 'bal', label: 'BAL' },
+    { key: 'atk', label: 'ATK' }, { key: 'exposure', label: '\ub178\ucd9c\uc9c0\uc218' },
+    { key: 'gini', label: '\uc9c0\ub2c8' }, { key: 'cluster', label: '\uad70\uc9d1\uc9c0\uc218' }
+  ];
+  function isMixIndexCohort(record, mode, siteById) {
+    const id=String(record.id), site=siteById.get(id), year=Number(radiusConstructionYears[id]), name=site?.name||record.name;
+    if(mode==='post2000') return Number.isFinite(year)&&year>=2000;
+    if(mode==='post2010') return Number.isFinite(year)&&year>=2010;
+    if(mode==='post2014') return nameMatchesList(name,post2014IndustryNames);
+    if(mode==='smartGreen') return nameMatchesList(name,smartGreenIndustryNames);
+    return false;
+  }
+  function renderMixIndexAnalysis() {
+    const siteById=new Map(industries.map(site=>[String(site.id),site]));
+    const base=mixIndexRecords.filter(row=>siteById.has(String(row.id))&&Number.isFinite(row.entropy));
+    renderMixIndexComparisons(base,siteById);
+    const quadrantRecords=base.map(row=>{
+      const counts=networkData.byIndustry?.[String(row.id)]?.counts;
+      if(!counts)return null;
+      let total=0,found=false;
+      const addAtFiveKm=values=>{if(Array.isArray(values)&&Number.isFinite(Number(values[2]))){total+=Number(values[2]);found=true;}};
+      for(const [key,value] of Object.entries(counts)){
+        if(key==='hub') Object.values(value||{}).forEach(addAtFiveKm);
+        else addAtFiveKm(value);
+      }
+      return found?{...row,facilityCount:total}:null;
+    }).filter(Boolean);
+    renderMixIndexQuadrants(quadrantRecords,siteById);
+  }
+  function renderMixIndexComparisons(records,siteById) {
+    const host=document.getElementById('mix-index-comparison-charts'); if(!host)return;
+    host.replaceChildren();
+    const cohorts=[
+      {mode:'post2014',title:'2014\ub144 \uc774\ud6c4 \uc870\uc131 \ub300 \ub098\uba38\uc9c0'},
+      {mode:'smartGreen',title:'\uc2a4\ub9c8\ud2b8\uadf8\ub9b0 \ub300 \ub098\uba38\uc9c0'}
+    ];
+    for(const cohort of cohorts){
+      const card=document.createElement('article');card.className='mix-index-card';
+      const heading=document.createElement('h4');heading.textContent=cohort.title;card.append(heading);
+      const legend=document.createElement('div');legend.className='mix-index-bar-legend';
+      legend.innerHTML='<span><i class="mix-target-swatch"></i>\ub300\uc0c1</span><span><i class="mix-rest-swatch"></i>\ub098\uba38\uc9c0</span>';
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 660 150');svg.setAttribute('role','img');
+      const cohortRows=records.filter(row=>isMixIndexCohort(row,cohort.mode,siteById));
+      for(let i=0;i<mixIndexDefinitions.length;i++){
+        const def=mixIndexDefinitions[i],y=9+i*19;
+        const target=cohortRows.filter(row=>Number.isFinite(row.indices?.[def.key]));
+        const rest=records.filter(row=>!isMixIndexCohort(row,cohort.mode,siteById)&&Number.isFinite(row.indices?.[def.key]));
+        const mean=items=>items.length?items.reduce((sum,row)=>sum+row.indices[def.key],0)/items.length:0, values=[mean(target),mean(rest)];
+        const label=document.createElementNS(svg.namespaceURI,'text');label.setAttribute('x','5');label.setAttribute('y',String(y+13));label.setAttribute('class','mix-index-label');label.textContent=def.label;svg.append(label);
+        for(let j=0;j<2;j++){
+          const barY=y+j*7,w=Math.max(values[j]>0?1:0,values[j]*390);
+          const bar=document.createElementNS(svg.namespaceURI,'rect');bar.setAttribute('x','82');bar.setAttribute('y',String(barY));bar.setAttribute('width',String(w));bar.setAttribute('height','5');bar.setAttribute('rx','3');bar.setAttribute('fill',j?'#8b9bb2':'#e53935');svg.append(bar);
+          const val=document.createElementNS(svg.namespaceURI,'text');val.setAttribute('x',String(88+w));val.setAttribute('y',String(barY+5));val.setAttribute('class','mix-index-value');val.textContent=`${values[j].toFixed(3)} (n=${[target,rest][j].length})`;svg.append(val);
+        }
+      }
+      svg.setAttribute('aria-label',`${cohort.title}, 7\uAC1C \uC9C0\uD45C \uD3C9\uADE0 \uBE44\uAD50`);
+      const caption=document.createElement('p');caption.className='mix-index-scale-note';caption.textContent='\ud3c9\uade0 \uc9c0\ud45c\uac12 (0\u20131)';
+      card.append(heading,legend,svg,caption);host.append(card);
+    }
+  }
+  function renderMixIndexQuadrants(records,siteById) {
+    const host=document.getElementById('mix-index-quadrants');if(!host)return;
+    const toggles=[
+      {input:document.getElementById('mix-index-post-2000'),mode:'post2000'},
+      {input:document.getElementById('mix-index-post-2010'),mode:'post2010'},
+      {input:document.getElementById('mix-index-post-2014'),mode:'post2014'},
+      {input:document.getElementById('mix-index-smart-green'),mode:'smartGreen'}
+    ];
+    const facilityMax=Math.max(1,...records.map(row=>row.facilityCount));
+    const y=value=>18+(1-Math.log1p(Math.max(0,value))/Math.log1p(facilityMax))*(270-18-40);
+    const draw=()=>{
+      const active=toggles.find(item=>item.input.checked);host.replaceChildren();
+      for(const def of mixIndexDefinitions){
+        const points=records.filter(row=>Number.isFinite(row.indices?.[def.key])&&Number.isFinite(row.facilityCount));if(!points.length)continue;
+        const median=values=>{const sorted=[...values].sort((a,b)=>a-b),m=Math.floor(sorted.length/2);return sorted.length%2?sorted[m]:(sorted[m-1]+sorted[m])/2;};
+        const medX=median(points.map(row=>row.indices[def.key])),medFacilities=median(points.map(row=>row.facilityCount));
+        const w=390,h=270,m={top:18,right:12,bottom:40,left:58},pw=w-m.left-m.right;
+        const x=value=>m.left+value*pw;
+        const card=document.createElement('article');card.className='mix-index-quadrant-card';
+        const title=document.createElement('h4');title.textContent=def.label;card.append(title);
+        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.setAttribute('role','img');
+        svg.setAttribute('aria-label',`${def.label}: ${def.label} \uc9c0\ud45c\uac12\uacfc 5km \uc774\ub0b4 \uc2dc\uc124 \uac1c\uc218 4\uc0ac\ubd84\uba74, ${points.length}\uac1c \uc0b0\uc5c5\ub2e8\uc9c0`);
+        for(const tick of [0,0.5,1]){
+          const gx=document.createElementNS(svg.namespaceURI,'line');gx.setAttribute('x1',String(x(tick)));gx.setAttribute('x2',String(x(tick)));gx.setAttribute('y1',String(m.top));gx.setAttribute('y2',String(h-m.bottom));gx.setAttribute('class','mix-index-gridline');svg.append(gx);
+          const xt=document.createElementNS(svg.namespaceURI,'text');xt.setAttribute('x',String(x(tick)));xt.setAttribute('y',String(h-m.bottom+16));xt.setAttribute('text-anchor','middle');xt.setAttribute('class','mix-index-tick');xt.textContent=tick.toFixed(1);svg.append(xt);
+        }
+        const yTicks=[...new Set([0,1,10,100,1000,facilityMax].filter(value=>value<=facilityMax))];
+        for(const tick of yTicks){
+          const gy=document.createElementNS(svg.namespaceURI,'line');gy.setAttribute('x1',String(m.left));gy.setAttribute('x2',String(w-m.right));gy.setAttribute('y1',String(y(tick)));gy.setAttribute('y2',String(y(tick)));gy.setAttribute('class','mix-index-gridline');svg.append(gy);
+          const yt=document.createElementNS(svg.namespaceURI,'text');yt.setAttribute('x',String(m.left-7));yt.setAttribute('y',String(y(tick)+3));yt.setAttribute('text-anchor','end');yt.setAttribute('class','mix-index-tick');yt.textContent=Math.round(tick).toLocaleString();svg.append(yt);
+        }
+        const mx=document.createElementNS(svg.namespaceURI,'line');mx.setAttribute('x1',String(x(medX)));mx.setAttribute('x2',String(x(medX)));mx.setAttribute('y1',String(m.top));mx.setAttribute('y2',String(h-m.bottom));mx.setAttribute('class','mix-index-median');svg.append(mx);
+        const my=document.createElementNS(svg.namespaceURI,'line');my.setAttribute('x1',String(m.left));my.setAttribute('x2',String(w-m.right));my.setAttribute('y1',String(y(medFacilities)));my.setAttribute('y2',String(y(medFacilities)));my.setAttribute('class','mix-index-median');svg.append(my);
+        for(const row of points){
+          const highX=row.indices[def.key]>=medX,highY=row.facilityCount>=medFacilities,highlighted=!!active&&isMixIndexCohort(row,active.mode,siteById);
+          const dot=document.createElementNS(svg.namespaceURI,'circle');dot.setAttribute('cx',String(x(row.indices[def.key])));dot.setAttribute('cy',String(y(row.facilityCount)));dot.setAttribute('r',highlighted?'3.5':'2.3');dot.setAttribute('fill',highlighted?'#e53935':(highY?(highX?'#168f83':'#3779c4'):(highX?'#df8a45':'#9064bd')));dot.setAttribute('fill-opacity',highlighted?'0.95':'0.58');svg.append(dot);
+        }
+        const xl=document.createElementNS(svg.namespaceURI,'text');xl.setAttribute('x',String(m.left+pw/2));xl.setAttribute('y',String(h-5));xl.setAttribute('text-anchor','middle');xl.setAttribute('class','mix-index-axis-label');xl.textContent=def.label;svg.append(xl);
+        const note=document.createElement('p');note.className='mix-index-median-note';note.textContent=`n=${points.length.toLocaleString()} \u00b7 \uc9c0\ud45c \uc911\uc559\uac12 ${medX.toFixed(3)} \u00b7 \uc2dc\uc124 \uc911\uc559\uac12 ${Math.round(medFacilities).toLocaleString()}`;
+        card.append(svg,note);host.append(card);
+      }
+    };
+    toggles.forEach(toggle=>toggle.input.addEventListener('change',()=>{if(toggle.input.checked)toggles.forEach(other=>{if(other!==toggle)other.input.checked=false;});draw();}));
+    draw();
   }
 
   function quadrantKey(point) {
@@ -836,13 +944,15 @@
     fetch('radius_facility_counts.json').then(r => { if (!r.ok) throw new Error('직선거리 시설 집계 자료 로드 실패'); return r.json(); }),
     fetch('industry-construction-years.json').then(r => { if (!r.ok) throw new Error('산업단지 조성일 자료 로드 실패'); return r.json(); }),
     fetch('data/industrial-2014-plus.json').then(r => { if (!r.ok) throw new Error('post-2014 industrial list failed'); return r.json(); }),
+    fetch('data/mix-index-values.json').then(r => { if (!r.ok) throw new Error('mix index data failed'); return r.json(); }),
     fetch('sigungu_boundaries.geojson').then(r => { if (!r.ok) throw new Error('시군구 경계 데이터 로드 실패'); return r.json(); })
-  ]).then(([data, boundaries, industrialBoundaries, hospitalData, emergencyData, network, entropy, radiusFacilities, constructionYears, post2014List, sigunguBoundaries]) => {
+  ]).then(([data, boundaries, industrialBoundaries, hospitalData, emergencyData, network, entropy, radiusFacilities, constructionYears, post2014List, mixIndexData, sigunguBoundaries]) => {
     networkData = network;
     entropyData = entropy;
     radiusFacilityData = radiusFacilities;
     radiusConstructionYears = constructionYears.year_by_industry_id || {};
     post2014IndustryNames = post2014List.names || [];
+    mixIndexRecords = mixIndexData.records || [];
     industrialBoundaryById = new Map(industrialBoundaries.features.map(feature => [String(feature.properties.dan_id), feature]));
     document.getElementById('network-source').textContent = `거리 집계: 산업단지 경계를 100m 간격 다중 시작점으로 네트워크에 연결해 계산합니다. 경계 안 시설은 0m로 포함하며, 경계 없는 산업단지는 기존 좌표점 시작점을 사용합니다. OSM 기준일 ${networkData.retrieved || '미확인'}`;
     document.getElementById('network-source').textContent = `거리 집계 자료: OpenStreetMap 보행 가능 도로망 · 기준일 ${networkData.retrieved || '미확인'} · 위치를 최근접 도로 노드에 연결해 계산`;
@@ -914,6 +1024,7 @@
     renderEntropyQuadrant();
     renderRadiusFacilityRankings();
     renderRadiusQuadrant();
+    renderMixIndexAnalysis();
     const cohortToggles = [
       { input: document.getElementById('post-2000-toggle'), options: () => ({ highlightAfterYear: 2000 }) },
       { input: document.getElementById('post-2010-toggle'), options: () => ({ highlightAfterYear: 2010 }) },
