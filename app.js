@@ -412,16 +412,10 @@
     const siteById=new Map(industries.map(site=>[String(site.id),site]));
     const base=mixIndexRecords.filter(row=>siteById.has(String(row.id))&&Number.isFinite(row.entropy));
     renderMixIndexComparisons(base,siteById);
+    const facilityScoreById=new Map(radiusFacilityScores.map(site=>[String(site.id),site.balancedFacilityScore]));
     const quadrantRecords=base.map(row=>{
-      const counts=networkData.byIndustry?.[String(row.id)]?.counts;
-      if(!counts)return null;
-      let total=0,found=false;
-      const addAtFiveKm=values=>{if(Array.isArray(values)&&Number.isFinite(Number(values[2]))){total+=Number(values[2]);found=true;}};
-      for(const [key,value] of Object.entries(counts)){
-        if(key==='hub') Object.values(value||{}).forEach(addAtFiveKm);
-        else addAtFiveKm(value);
-      }
-      return found?{...row,facilityCount:total}:null;
+      const score=facilityScoreById.get(String(row.id));
+      return Number.isFinite(score)?{...row,facilityScore:score}:null;
     }).filter(Boolean);
     renderMixIndexQuadrants(quadrantRecords,siteById);
   }
@@ -464,37 +458,37 @@
       {input:document.getElementById('mix-index-post-2014'),mode:'post2014'},
       {input:document.getElementById('mix-index-smart-green'),mode:'smartGreen'}
     ];
-    const facilityMax=Math.max(1,...records.map(row=>row.facilityCount));
-    const y=value=>18+(1-Math.log1p(Math.max(0,value))/Math.log1p(facilityMax))*(270-18-40);
+    const y=value=>18+(1-Math.log1p(Math.max(0,value))/Math.log1p(100))*(270-18-40);
+    const yTicks=[0,1,2,5,10,20,50,100];
     const draw=()=>{
       const active=toggles.find(item=>item.input.checked);host.replaceChildren();
       for(const def of mixIndexDefinitions){
-        const points=records.filter(row=>Number.isFinite(row.indices?.[def.key])&&Number.isFinite(row.facilityCount));if(!points.length)continue;
+        const points=records.filter(row=>Number.isFinite(row.indices?.[def.key])&&Number.isFinite(row.facilityScore));if(!points.length)continue;
         const median=values=>{const sorted=[...values].sort((a,b)=>a-b),m=Math.floor(sorted.length/2);return sorted.length%2?sorted[m]:(sorted[m-1]+sorted[m])/2;};
-        const medX=median(points.map(row=>row.indices[def.key])),medFacilities=median(points.map(row=>row.facilityCount));
-        const w=390,h=270,m={top:18,right:12,bottom:40,left:58},pw=w-m.left-m.right;
+        const medX=median(points.map(row=>row.indices[def.key])),medScore=median(points.map(row=>row.facilityScore));
+        const w=390,h=270,m={top:18,right:12,bottom:40,left:58},pw=w-m.left-m.right,ph=h-m.top-m.bottom;
         const x=value=>m.left+value*pw;
+        const yPos=value=>m.top+(1-Math.log1p(Math.max(0,value))/Math.log1p(100))*ph;
         const card=document.createElement('article');card.className='mix-index-quadrant-card';
         const title=document.createElement('h4');title.textContent=def.label;card.append(title);
         const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.setAttribute('role','img');
-        svg.setAttribute('aria-label',`${def.label}: ${def.label} \uc9c0\ud45c\uac12\uacfc 5km \uc774\ub0b4 \uc2dc\uc124 \uac1c\uc218 4\uc0ac\ubd84\uba74, ${points.length}\uac1c \uc0b0\uc5c5\ub2e8\uc9c0`);
+        svg.setAttribute('aria-label',`${def.label}: ${def.label} \uc9c0\ud45c\uac12\uacfc \uc2dc\uc124 \uc885\ub958 \uade0\ud615 \uac00\uc911\uc810\uc218 4\uc0ac\ubd84\uba74, ${points.length}\uac1c \uc0b0\uc5c5\ub2e8\uc9c0`);
         for(const tick of [0,0.5,1]){
           const gx=document.createElementNS(svg.namespaceURI,'line');gx.setAttribute('x1',String(x(tick)));gx.setAttribute('x2',String(x(tick)));gx.setAttribute('y1',String(m.top));gx.setAttribute('y2',String(h-m.bottom));gx.setAttribute('class','mix-index-gridline');svg.append(gx);
           const xt=document.createElementNS(svg.namespaceURI,'text');xt.setAttribute('x',String(x(tick)));xt.setAttribute('y',String(h-m.bottom+16));xt.setAttribute('text-anchor','middle');xt.setAttribute('class','mix-index-tick');xt.textContent=tick.toFixed(1);svg.append(xt);
         }
-        const yTicks=[...new Set([0,1,10,100,1000,facilityMax].filter(value=>value<=facilityMax))];
         for(const tick of yTicks){
-          const gy=document.createElementNS(svg.namespaceURI,'line');gy.setAttribute('x1',String(m.left));gy.setAttribute('x2',String(w-m.right));gy.setAttribute('y1',String(y(tick)));gy.setAttribute('y2',String(y(tick)));gy.setAttribute('class','mix-index-gridline');svg.append(gy);
-          const yt=document.createElementNS(svg.namespaceURI,'text');yt.setAttribute('x',String(m.left-7));yt.setAttribute('y',String(y(tick)+3));yt.setAttribute('text-anchor','end');yt.setAttribute('class','mix-index-tick');yt.textContent=Math.round(tick).toLocaleString();svg.append(yt);
+          const gy=document.createElementNS(svg.namespaceURI,'line');gy.setAttribute('x1',String(m.left));gy.setAttribute('x2',String(w-m.right));gy.setAttribute('y1',String(yPos(tick)));gy.setAttribute('y2',String(yPos(tick)));gy.setAttribute('class','mix-index-gridline');svg.append(gy);
+          const yt=document.createElementNS(svg.namespaceURI,'text');yt.setAttribute('x',String(m.left-7));yt.setAttribute('y',String(yPos(tick)+3));yt.setAttribute('text-anchor','end');yt.setAttribute('class','mix-index-tick');yt.textContent=String(tick);svg.append(yt);
         }
         const mx=document.createElementNS(svg.namespaceURI,'line');mx.setAttribute('x1',String(x(medX)));mx.setAttribute('x2',String(x(medX)));mx.setAttribute('y1',String(m.top));mx.setAttribute('y2',String(h-m.bottom));mx.setAttribute('class','mix-index-median');svg.append(mx);
-        const my=document.createElementNS(svg.namespaceURI,'line');my.setAttribute('x1',String(m.left));my.setAttribute('x2',String(w-m.right));my.setAttribute('y1',String(y(medFacilities)));my.setAttribute('y2',String(y(medFacilities)));my.setAttribute('class','mix-index-median');svg.append(my);
+        const my=document.createElementNS(svg.namespaceURI,'line');my.setAttribute('x1',String(m.left));my.setAttribute('x2',String(w-m.right));my.setAttribute('y1',String(yPos(medScore)));my.setAttribute('y2',String(yPos(medScore)));my.setAttribute('class','mix-index-median');svg.append(my);
         for(const row of points){
-          const highX=row.indices[def.key]>=medX,highY=row.facilityCount>=medFacilities,highlighted=!!active&&isMixIndexCohort(row,active.mode,siteById);
-          const dot=document.createElementNS(svg.namespaceURI,'circle');dot.setAttribute('cx',String(x(row.indices[def.key])));dot.setAttribute('cy',String(y(row.facilityCount)));dot.setAttribute('r',highlighted?'3.5':'2.3');dot.setAttribute('fill',highlighted?'#e53935':(highY?(highX?'#168f83':'#3779c4'):(highX?'#df8a45':'#9064bd')));dot.setAttribute('fill-opacity',highlighted?'0.95':'0.58');svg.append(dot);
+          const highX=row.indices[def.key]>=medX,highY=row.facilityScore>=medScore,highlighted=!!active&&isMixIndexCohort(row,active.mode,siteById);
+          const dot=document.createElementNS(svg.namespaceURI,'circle');dot.setAttribute('cx',String(x(row.indices[def.key])));dot.setAttribute('cy',String(yPos(row.facilityScore)));dot.setAttribute('r',highlighted?'3.5':'2.3');dot.setAttribute('fill',highlighted?'#e53935':(highY?(highX?'#168f83':'#3779c4'):(highX?'#df8a45':'#9064bd')));dot.setAttribute('fill-opacity',highlighted?'0.95':'0.58');svg.append(dot);
         }
         const xl=document.createElementNS(svg.namespaceURI,'text');xl.setAttribute('x',String(m.left+pw/2));xl.setAttribute('y',String(h-5));xl.setAttribute('text-anchor','middle');xl.setAttribute('class','mix-index-axis-label');xl.textContent=def.label;svg.append(xl);
-        const note=document.createElement('p');note.className='mix-index-median-note';note.textContent=`n=${points.length.toLocaleString()} \u00b7 \uc9c0\ud45c \uc911\uc559\uac12 ${medX.toFixed(3)} \u00b7 \uc2dc\uc124 \uc911\uc559\uac12 ${Math.round(medFacilities).toLocaleString()}`;
+        const note=document.createElement('p');note.className='mix-index-median-note';note.textContent=`n=${points.length.toLocaleString()} \u00b7 \uc9c0\ud45c \uc911\uc559\uac12 ${medX.toFixed(3)} \u00b7 \uac00\uc911\uc810\uc218 \uc911\uc559\uac12 ${medScore.toFixed(1)}`;
         card.append(svg,note);host.append(card);
       }
     };

@@ -148,11 +148,11 @@
       <div class="rankings-heading">
         <div>
           <p class="eyebrow">LAND USE MIX ? FACILITY ACCESS</p>
-          <h2 id="entropy-quadrant-title">???? ????? ?? ?? ?? ??</h2>
+          <h2 id="entropy-quadrant-title">???? ????????? ?? ?? ?? ??</h2>
         </div>
         <p id="quadrant-median-note">??? ??? ???? ????.</p>
       </div>
-      <div id="entropy-quadrant-chart" class="quadrant-chart" role="group" aria-label="????? ????? ?? ?? ?? ???"></div>
+      <div id="entropy-quadrant-chart" class="quadrant-chart" role="group" aria-label="????? ????????? ?? ?? ?? ???"></div>
       <div class="quadrant-legend" aria-label="??? ??">
         <span><i class="q-high-access"></i>???? ?? ? ??? ??</span>
         <span><i class="q-low-mix"></i>???? ?? ? ??? ??</span>
@@ -160,7 +160,7 @@
         <span><i class="q-low-access-low-mix"></i>???? ?? ? ??? ??</span>
       </div>
       <p id="entropy-missing-note" class="ranking-legend-note">???? ?? ??? ???? ????.</p>
-      <p class="ranking-legend-note">? ?? ???? ??? ?????. ?? ??? ???? ?? ????? ?????. ??? ?? ???? ?? ???? ????, ? ?? ??? ?? ?? ? ??? ???? ?? ???? ?????.</p>
+      <p class="ranking-legend-note">? ?? ???? ??? ?????. ?? ??? ???? ?? ??????? ?????. ??? ?? ???? ?? ???? ????, ? ?? ??? ?? ?? ? ??? ???? ?? ???? ?????.</p>
     </section>
 
 
@@ -271,15 +271,15 @@
       <div id="mix-index-comparison-charts" class="mix-index-comparisons" aria-label="용도혼합 지표별 그룹 평균 비교"></div>
       <p class="method-note mix-index-method">CSV 250m 기준 대표값: HHI는 hhi_concentration, DIS는 dis4_250m, BAL은 6개 균형쌍 평균, ATK는 토지용도 4종의 가중 e05 평균, 노출은 12방향 평균, 지니는 6개 공간 지니 평균, 군집은 토지용도 4종 평균입니다. 값이 없는 산업단지는 해당 평균에서 제외합니다.</p>
       <div class="mix-index-quadrant-block">
-        <h3 class="mix-index-heading">지표별 지표값과 5km 시설개수 4사분면</h3>
+        <h3 class="mix-index-heading">지표별 지표값과 시설 종류 균형 가중점수 4사분면</h3>
         <div class="mix-index-toggles" role="group" aria-label="지표별 사분면에서 강조할 산업단지">
           <label class="quadrant-mode-toggle" for="mix-index-post-2000"><input id="mix-index-post-2000" type="checkbox"><span class="legend-switch" aria-hidden="true"></span><span>2000년 이후</span></label>
           <label class="quadrant-mode-toggle" for="mix-index-post-2010"><input id="mix-index-post-2010" type="checkbox"><span class="legend-switch" aria-hidden="true"></span><span>2010년 이후</span></label>
           <label class="quadrant-mode-toggle" for="mix-index-post-2014"><input id="mix-index-post-2014" type="checkbox"><span class="legend-switch" aria-hidden="true"></span><span>2014년 이후</span></label>
           <label class="quadrant-mode-toggle" for="mix-index-smart-green"><input id="mix-index-smart-green" type="checkbox"><span class="legend-switch" aria-hidden="true"></span><span>스마트그린</span></label>
         </div>
-        <p class="mix-index-axis-note">가로축은 각 지표(0–1), 세로축은 5km 이내 주변 시설 개수입니다. 시설 개수는 log(1+n) 변환 축이며 눈금은 실제 개수입니다.</p>
-        <div class="mix-index-legend"><span><i class="q-high-access"></i>지표·시설 모두 높음</span><span><i class="q-low-mix"></i>지표 낮음·시설 많음</span><span><i class="q-low-access-high-mix"></i>지표 높음·시설 적음</span><span><i class="q-low-access-low-mix"></i>지표·시설 모두 낮음</span><span><i class="mix-highlight-dot"></i>선택 산업단지</span></div>
+        <p class="mix-index-axis-note">가로축은 각 지표(0–1), 세로축은 시설 종류 균형 가중점수입니다. log(1+점수) 축을 쓰고 눈금은 원 점수입니다.</p>
+        <div class="mix-index-legend"><span><i class="q-high-access"></i>지표·가중점수 모두 높음</span><span><i class="q-low-mix"></i>지표 낮음·가중점수 높음</span><span><i class="q-low-access-high-mix"></i>지표 높음·가중점수 낮음</span><span><i class="q-low-access-low-mix"></i>지표·가중점수 모두 낮음</span><span><i class="mix-highlight-dot"></i>선택 산업단지</span></div>
         <div id="mix-index-quadrants" class="mix-index-quadrants" aria-label="7개 용도혼합 지표의 4사분면"></div>
       </div>
     </section>
