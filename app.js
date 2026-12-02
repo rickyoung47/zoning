@@ -37,6 +37,7 @@
   let radiusFacilityData = { byIndustry: {} };
   let radiusFacilityScores = [];
   let radiusConstructionYears = {};
+  let post2014IndustryNames = [];
   let radiusQuadrantPoints = [];
   let radiusQuadrantMedians = null;
   let quadrantMap = null;
@@ -237,6 +238,15 @@
     renderSiteRankRows('radius-rank-balanced', byBalancedScore, 'balancedFacilityScore', 100, 'rank-track-radius-balanced', '점');
   }
 
+  const normalizeIndustryName = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const smartGreenIndustryNames = [
+    '\uacbd\ub0a8\ucc3d\uc6d0\uc0b0\ub2e8','\ubc18\uc6d4\uc2dc\ud654\uc0b0\ub2e8','\uc778\ucc9c\ub0a8\ub3d9\uc0b0\ub2e8','\uacbd\ubd81\uad6c\ubbf8\uc0b0\ub2e8','\uad11\uc8fc\ucca8\ub2e8\uc0b0\ub2e8','\ub300\uad6c\uc131\uc11c\uc0b0\ub2e8','\uc804\ub0a8\uc5ec\uc218\uc0b0\ub2e8','\ubd80\uc0b0\uba85\uc9c0\ub179\uc0b0\uc0b0\ub2e8','\uc6b8\uc0b0\ubbf8\ud3ec\uc0b0\ub2e8','\uc804\ubd81\uad70\uc0b0\uc0b0\ub2e8','\uacbd\ubd81\ud3ec\ud56d\uc0b0\ub2e8','\ub300\uc804\uc0b0\ub2e8','\uc804\ub0a8\ub300\ubd88\uc0b0\ub2e8','\ucda9\ub0a8\ucc9c\uc548\uc0b0\ub2e8','\ucda9\ubd81\uccad\uc8fc\uc0b0\ub2e8','\uc804\ub0a8\uad11\uc591\uc0b0\ub2e8','\ubd80\uc0b0\uc2e0\ud3c9\uc7a5\ub9bc\uc0b0\ub2e8','\uc778\ucc9c\uc8fc\uc548\ubd80\ud3c9\uc0b0\ub2e8','\uac15\uc6d0\ud6c4\ud3c9\uc0b0\ub2e8','\uacbd\ub0a8\uc0ac\ucc9c\uc0b0\ub2e8','\uc804\ubd81\uc804\uc8fc\uc0b0\ub2e8','\ucda9\ub0a8\uc544\uc0b0\ubd80\uace1\uc0b0\ub2e8','\ucda9\ubd81\ucda9\uc8fc\uc81c1\uc0b0\ub2e8','\uacbd\ub0a8\ub9c8\uc0b0\uc0b0\ub2e8','\ucda9\ub0a8\uc544\uc0b0\ubd80\uace1\uc0b0\ub2e8','\ucda9\ubd81\ucda9\uc8fc\uc81c1\uc0b0\ub2e8','\uacbd\ub0a8\ub9c8\uc0b0\ub2e8','\uc81c\uc8fc\ucca8\ub2e8\uacfc\ud559','\uc644\uc8fc','\ubb38\ub9c9'
+  ].map(normalizeIndustryName);
+  const nameMatchesList = (industryName, names) => {
+    const candidate = normalizeIndustryName(industryName);
+    return !!candidate && names.some(name => name && (candidate.includes(name) || name.includes(candidate)));
+  };
+
   function renderRadiusQuadrant(chartId = 'radius-quadrant-chart', medianNoteId = 'radius-quadrant-median-note', missingNoteId = 'radius-quadrant-missing-note', options = {}) {
     const siteById = new Map(industries.map(site => [String(site.id), site]));
     const scoreById = new Map(radiusFacilityScores.map(site => [String(site.id), site.balancedFacilityScore]));
@@ -246,7 +256,7 @@
       if (!site || score === undefined || !Number.isFinite(record.entropy)) return null;
       return { ...site, entropy: record.entropy, balancedFacilityScore: score, constructionYear: radiusConstructionYears[String(record.id)] };
     }).filter(Boolean);
-    const chartPoints = options.matchedOnly ? points.filter(point => Number.isFinite(point.constructionYear)) : points;
+    const chartPoints = points;
     const host = document.getElementById(chartId);
     const medianNote = document.getElementById(medianNoteId);
     const missingNote = document.getElementById(missingNoteId);
@@ -326,8 +336,10 @@
     for (const point of chartPoints) {
       const highEntropy = point.entropy >= medianEntropy;
       const highScore = point.balancedFacilityScore >= medianScore;
-      const isHighlightedYear = options.matchedOnly && Number.isFinite(options.highlightAfterYear) && point.constructionYear >= options.highlightAfterYear;
-      const fill = isHighlightedYear ? '#e53935' : (highScore ? (highEntropy ? '#168f83' : '#3779c4') : (highEntropy ? '#df8a45' : '#9064bd'));
+      const isHighlightedYear = Number.isFinite(options.highlightAfterYear) && Number.isFinite(point.constructionYear) && point.constructionYear >= options.highlightAfterYear;
+      const isHighlighted2014 = options.highlightMode === 'post2014' && nameMatchesList(point.name, post2014IndustryNames);
+      const isHighlightedSmartGreen = options.highlightMode === 'smartGreen' && nameMatchesList(point.name, smartGreenIndustryNames);
+      const fill = (isHighlightedYear || isHighlighted2014 || isHighlightedSmartGreen) ? '#e53935' : (highScore ? (highEntropy ? '#168f83' : '#3779c4') : (highEntropy ? '#df8a45' : '#9064bd'));
       const dot = add('circle', {
         cx: x(point.entropy), cy: y(point.balancedFacilityScore), r: 3.1, fill,
         class: 'quadrant-point', tabindex: 0, role: 'button',
@@ -352,7 +364,34 @@
       });
     }
     host.append(svg, tooltip);
+    if (chartId === 'radius-quadrant-copy-chart') renderScoreComparisons(chartPoints);
     medianNote.textContent = `점선은 중앙값 기준입니다 · 엔트로피 ${medianEntropy.toFixed(3)} · 가중점수 ${medianScore.toFixed(1)}`;
+  }
+
+  function renderScoreComparisons(points) {
+    const host = document.getElementById('radius-score-comparisons'); if (!host) return;
+    const groups = [
+      { title: '2013\ub144 \uc774\ud6c4 \uc0b0\uc5c5\ub2e8\uc9c0 \u00b7 \uc6a9\ub3c4\ubcf5\ud569\uc810\uc218', test: p => Number.isFinite(p.constructionYear) && p.constructionYear >= 2013, metric: 'entropy' },
+      { title: '\uc2a4\ub9c8\ud2b8\uadf8\ub9b0 \uc0b0\uc5c5\ub2e8\uc9c0 \u00b7 \uc6a9\ub3c4\ubcf5\ud569\uc810\uc218', test: p => nameMatchesList(p.name, smartGreenIndustryNames), metric: 'entropy' },
+      { title: '2013\ub144 \uc774\ud6c4 \uc0b0\uc5c5\ub2e8\uc9c0 \u00b7 \uac00\uc911\uc2dc\uc124\uc810\uc218', test: p => Number.isFinite(p.constructionYear) && p.constructionYear >= 2013, metric: 'balancedFacilityScore' },
+      { title: '\uc2a4\ub9c8\ud2b8\uadf8\ub9b0 \uc0b0\uc5c5\ub2e8\uc9c0 \u00b7 \uac00\uc911\uc2dc\uc124\uc810\uc218', test: p => nameMatchesList(p.name, smartGreenIndustryNames), metric: 'balancedFacilityScore' }
+    ];
+    host.replaceChildren();
+    for (const group of groups) {
+      const included=points.filter(group.test), excluded=points.filter(p=>!group.test(p));
+      const avg=rows=>rows.length?rows.reduce((sum,p)=>sum+p[group.metric],0)/rows.length:0;
+      const values=[avg(included),avg(excluded)], max=Math.max(...values,1);
+      const card=document.createElement('article'); card.className='score-comparison-card';
+      const heading=document.createElement('h3'); heading.textContent=group.title; card.append(heading);
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.setAttribute('viewBox','0 0 520 148'); svg.setAttribute('role','img');
+      svg.setAttribute('aria-label',`${group.title}: ${values[0].toFixed(2)} / ${values[1].toFixed(2)}`);
+      values.forEach((value,i)=>{
+        const y=36+i*52, width=Math.max(1,value/max*330);
+        const label=document.createElementNS(svg.namespaceURI,'text'); label.setAttribute('x','8'); label.setAttribute('y',String(y+16)); label.setAttribute('class','score-bar-label'); label.textContent=`${i?'\ub098\uba38\uc9c0':'\ub300\uc0c1'} ${[included,excluded][i].length.toLocaleString()}\uacf3`; svg.append(label);
+        const bar=document.createElementNS(svg.namespaceURI,'rect'); bar.setAttribute('x','150'); bar.setAttribute('y',String(y)); bar.setAttribute('width',String(width)); bar.setAttribute('height','24'); bar.setAttribute('rx','5'); bar.setAttribute('fill',i?'#8b9bb2':'#e53935'); svg.append(bar);
+        const val=document.createElementNS(svg.namespaceURI,'text'); val.setAttribute('x',String(160+width)); val.setAttribute('y',String(y+17)); val.setAttribute('class','score-bar-value'); val.textContent=value.toFixed(2); svg.append(val);
+      }); card.append(svg); host.append(card);
+    }
   }
 
   function quadrantKey(point) {
@@ -796,12 +835,14 @@
     fetch('entropy_data.json').then(r => { if (!r.ok) throw new Error('용도혼합 엔트로피 자료 로드 실패'); return r.json(); }),
     fetch('radius_facility_counts.json').then(r => { if (!r.ok) throw new Error('직선거리 시설 집계 자료 로드 실패'); return r.json(); }),
     fetch('industry-construction-years.json').then(r => { if (!r.ok) throw new Error('산업단지 조성일 자료 로드 실패'); return r.json(); }),
+    fetch('data/industrial-2014-plus.json').then(r => { if (!r.ok) throw new Error('post-2014 industrial list failed'); return r.json(); }),
     fetch('sigungu_boundaries.geojson').then(r => { if (!r.ok) throw new Error('시군구 경계 데이터 로드 실패'); return r.json(); })
-  ]).then(([data, boundaries, industrialBoundaries, hospitalData, emergencyData, network, entropy, radiusFacilities, constructionYears, sigunguBoundaries]) => {
+  ]).then(([data, boundaries, industrialBoundaries, hospitalData, emergencyData, network, entropy, radiusFacilities, constructionYears, post2014List, sigunguBoundaries]) => {
     networkData = network;
     entropyData = entropy;
     radiusFacilityData = radiusFacilities;
     radiusConstructionYears = constructionYears.year_by_industry_id || {};
+    post2014IndustryNames = post2014List.names || [];
     industrialBoundaryById = new Map(industrialBoundaries.features.map(feature => [String(feature.properties.dan_id), feature]));
     document.getElementById('network-source').textContent = `거리 집계: 산업단지 경계를 100m 간격 다중 시작점으로 네트워크에 연결해 계산합니다. 경계 안 시설은 0m로 포함하며, 경계 없는 산업단지는 기존 좌표점 시작점을 사용합니다. OSM 기준일 ${networkData.retrieved || '미확인'}`;
     document.getElementById('network-source').textContent = `거리 집계 자료: OpenStreetMap 보행 가능 도로망 · 기준일 ${networkData.retrieved || '미확인'} · 위치를 최근접 도로 노드에 연결해 계산`;
@@ -873,22 +914,20 @@
     renderEntropyQuadrant();
     renderRadiusFacilityRankings();
     renderRadiusQuadrant();
-    const post2000Toggle = document.getElementById('post-2000-toggle');
-    const post2010Toggle = document.getElementById('post-2010-toggle');
-    const renderMatchedQuadrant = () => renderRadiusQuadrant(
-      'radius-quadrant-copy-chart',
-      'radius-quadrant-copy-median-note',
-      'radius-quadrant-copy-missing-note',
-      { matchedOnly: true, highlightAfterYear: post2010Toggle.checked ? 2010 : (post2000Toggle.checked ? 2000 : null) }
-    );
-    post2000Toggle.addEventListener('change', () => {
-      if (post2000Toggle.checked) post2010Toggle.checked = false;
+    const cohortToggles = [
+      { input: document.getElementById('post-2000-toggle'), options: () => ({ highlightAfterYear: 2000 }) },
+      { input: document.getElementById('post-2010-toggle'), options: () => ({ highlightAfterYear: 2010 }) },
+      { input: document.getElementById('post-2014-toggle'), options: () => ({ highlightMode: 'post2014' }) },
+      { input: document.getElementById('smart-green-toggle'), options: () => ({ highlightMode: 'smartGreen' }) }
+    ];
+    const renderMatchedQuadrant = () => {
+      const active=cohortToggles.find(item=>item.input.checked);
+      renderRadiusQuadrant('radius-quadrant-copy-chart','radius-quadrant-copy-median-note','radius-quadrant-copy-missing-note',active?active.options():{});
+    };
+    cohortToggles.forEach(toggle=>toggle.input.addEventListener('change',()=>{
+      if(toggle.input.checked) cohortToggles.forEach(other=>{if(other!==toggle)other.input.checked=false;});
       renderMatchedQuadrant();
-    });
-    post2010Toggle.addEventListener('change', () => {
-      if (post2010Toggle.checked) post2000Toggle.checked = false;
-      renderMatchedQuadrant();
-    });
+    }));
     renderMatchedQuadrant();
     renderQuadrantBoundaryMap(sigunguBoundaries, industrialBoundaries);
     map.fitBounds(regionLayer.getBounds(), { padding: [18, 18] });
